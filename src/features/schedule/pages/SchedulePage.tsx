@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, Button, NameCell } from '../../../components/ui'
 import type { Area, User, WorkType, ScheduleEntry } from '../../../types'
 import userService from '../../usuarios/services/userService'
@@ -8,18 +8,27 @@ import workTypeService from '../services/workTypeService'
 import { useAuth } from '../../../context/AuthContext'
 
 const MES_NOMBRES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+const DIA_NOMBRES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 
 type ScheduleMap = Record<string, ScheduleEntry>
+
+function normalizeUserId(userId: unknown): string {
+  if (userId && typeof userId === 'object' && '_id' in (userId as object)) {
+    return String((userId as { _id: unknown })._id)
+  }
+  return String(userId ?? '')
+}
 
 function buildScheduleMap(entries: ScheduleEntry[]): ScheduleMap {
   const map: ScheduleMap = {}
   entries.forEach((e) => {
+    const uid = normalizeUserId(e.userId)
     const start = new Date(e.startDate)
     const end = new Date(e.endDate)
     const cur = new Date(start)
     while (cur <= end) {
-      const key = `${cur.getMonth()}-${cur.getFullYear()}-${cur.getDate()}-${e.userId}`
-      map[key] = e
+      const key = `${cur.getMonth()}-${cur.getFullYear()}-${cur.getDate()}-${uid}`
+      map[key] = { ...e, userId: uid }
       cur.setDate(cur.getDate() + 1)
     }
   })
@@ -89,12 +98,8 @@ const WorkTypesModal: React.FC<WorkTypesModalProps> = ({ workTypes, onClose, onS
   }
 
   return (
-    <>
-      <div className="modal-overlay" onClick={onClose} />
-      <div
-        className="modal"
-        style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 51, margin: 0, minWidth: 480, maxWidth: 580, width: '90vw' }}
-      >
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ minWidth: 480, maxWidth: 580, width: '90vw' }}>
         <div className="modal__header">
           <h2 className="modal__title">Gestionar tipos de actividad</h2>
           <button className="btn btn--ghost btn--icon" onClick={onClose}><Icon name="close" size={18} /></button>
@@ -105,8 +110,6 @@ const WorkTypesModal: React.FC<WorkTypesModalProps> = ({ workTypes, onClose, onS
               {error}
             </div>
           )}
-
-          {/* Tabla de tipos existentes */}
           <div style={{ overflowX: 'auto' }}>
             <table className="tbl">
               <thead>
@@ -156,8 +159,6 @@ const WorkTypesModal: React.FC<WorkTypesModalProps> = ({ workTypes, onClose, onS
               </tbody>
             </table>
           </div>
-
-          {/* Formulario nuevo/editar */}
           <div style={{ padding: '16px 20px', borderTop: '1px solid var(--border)', background: 'var(--surface-2)' }}>
             <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 600, color: 'var(--fg-2)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 10 }}>
               {editingCode ? 'Editar tipo' : 'Nuevo tipo'}
@@ -165,42 +166,22 @@ const WorkTypesModal: React.FC<WorkTypesModalProps> = ({ workTypes, onClose, onS
             <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr 90px', gap: 10 }}>
               <div className="field">
                 <label className="field__label">Código</label>
-                <input
-                  className="input"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  maxLength={6}
-                  placeholder="TRA"
-                  disabled={!!editingCode}
-                />
+                <input className="input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} maxLength={6} placeholder="TRA" disabled={!!editingCode} />
               </div>
               <div className="field">
                 <label className="field__label">Descripción</label>
-                <input
-                  className="input"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                  placeholder="Ej. Trabajo en campo"
-                />
+                <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ej. Trabajo en campo" />
               </div>
               <div className="field">
                 <label className="field__label">Color</label>
-                <input
-                  className="input"
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  style={{ padding: '2px 4px', height: 36, cursor: 'pointer' }}
-                />
+                <input className="input" type="color" value={color} onChange={(e) => setColor(e.target.value)} style={{ padding: '2px 4px', height: 36, cursor: 'pointer' }} />
               </div>
             </div>
             <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
               <button className="btn btn--primary" onClick={handleSave} disabled={loading}>
                 {loading ? 'Guardando…' : editingCode ? 'Actualizar' : 'Agregar'}
               </button>
-              {editingCode && (
-                <button className="btn" onClick={resetForm}>Cancelar</button>
-              )}
+              {editingCode && <button className="btn" onClick={resetForm}>Cancelar</button>}
             </div>
           </div>
         </div>
@@ -209,14 +190,9 @@ const WorkTypesModal: React.FC<WorkTypesModalProps> = ({ workTypes, onClose, onS
         </div>
       </div>
 
-      {/* Confirmación de eliminación */}
       {confirmDelete && (
-        <>
-          <div className="modal-overlay" style={{ zIndex: 52 }} onClick={() => setConfirmDelete(null)} />
-          <div
-            className="modal"
-            style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 53, margin: 0, maxWidth: 360 }}
-          >
+        <div className="modal-overlay" style={{ zIndex: 52 }} onClick={(e) => { e.stopPropagation(); setConfirmDelete(null) }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 360 }}>
             <div className="modal__header">
               <h2 className="modal__title">Eliminar tipo</h2>
             </div>
@@ -227,18 +203,20 @@ const WorkTypesModal: React.FC<WorkTypesModalProps> = ({ workTypes, onClose, onS
             </div>
             <div className="modal__footer">
               <button className="btn" onClick={() => setConfirmDelete(null)}>Cancelar</button>
-              <button className="btn btn--danger" onClick={() => handleDelete(confirmDelete)} disabled={loading}>
-                Eliminar
-              </button>
+              <button className="btn btn--danger" onClick={() => handleDelete(confirmDelete)} disabled={loading}>Eliminar</button>
             </div>
           </div>
-        </>
+        </div>
       )}
-    </>
+    </div>
   )
 }
 
 // ── Assignment modal ─────────────────────────────────────────────────────────
+
+type SaveResult =
+  | { type: 'upsert'; entry: ScheduleEntry }
+  | { type: 'delete'; id: string }
 
 interface AssignModalProps {
   users: User[]
@@ -247,26 +225,33 @@ interface AssignModalProps {
   month: number
   preUserId?: string
   preDay?: number
+  preDayEnd?: number
   existingEntry?: ScheduleEntry
   areaId?: string
   onClose: () => void
-  onSaved: () => void
+  onSaved: (result: SaveResult) => void
 }
 
 const AssignModal: React.FC<AssignModalProps> = ({
-  users, workTypes, year, month, preUserId, preDay, existingEntry, areaId, onClose, onSaved,
+  users, workTypes, year, month, preUserId, preDay, preDayEnd, existingEntry, areaId, onClose, onSaved,
 }) => {
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+
   const [userId, setUserId] = useState(preUserId ?? existingEntry?.userId ?? '')
   const [workTypeCode, setWorkTypeCode] = useState(existingEntry?.workTypeCode ?? workTypes[0]?.code ?? '')
   const [startDay, setStartDay] = useState(
     preDay ?? (existingEntry ? new Date(existingEntry.startDate).getDate() : 1)
   )
   const [endDay, setEndDay] = useState(
-    preDay ?? (existingEntry ? new Date(existingEntry.endDate).getDate() : 1)
+    preDayEnd ?? preDay ?? (existingEntry ? new Date(existingEntry.endDate).getDate() : 1)
   )
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
+
+  const formatDay = (d: number) => {
+    const wd = new Date(year, month, d).getDay()
+    return `${DIA_NOMBRES[wd]} ${d} de ${MES_NOMBRES[month]}`
+  }
 
   const handleSave = async () => {
     if (!userId || !workTypeCode) { setError('Completa todos los campos.'); return }
@@ -283,12 +268,10 @@ const AssignModal: React.FC<AssignModalProps> = ({
         month,
         year,
       }
-      if (existingEntry?._id) {
-        await scheduleService.update(existingEntry._id, payload)
-      } else {
-        await scheduleService.create(payload)
-      }
-      onSaved()
+      const saved = existingEntry?._id
+        ? await scheduleService.update(existingEntry._id, payload)
+        : await scheduleService.create(payload)
+      onSaved({ type: 'upsert', entry: { ...saved, userId: normalizeUserId(saved.userId) } })
       onClose()
     } catch {
       setError('Error al guardar la actividad.')
@@ -302,27 +285,46 @@ const AssignModal: React.FC<AssignModalProps> = ({
     setLoading(true)
     try {
       await scheduleService.delete(existingEntry._id)
-      onSaved()
+      onSaved({ type: 'delete', id: existingEntry._id })
       onClose()
     } finally {
       setLoading(false)
     }
   }
 
+  const isRange = startDay !== endDay
+
   return (
-    <>
-      <div className="modal-overlay" onClick={onClose} />
-      <div className="modal" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', zIndex: 51, margin: 0 }}>
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ zIndex: 51 }}>
         <div className="modal__header">
-          <h2 className="modal__title">{existingEntry ? 'Editar asignación' : 'Asignar trabajo'}</h2>
+          <div>
+            <h2 className="modal__title">{existingEntry ? 'Editar asignación' : 'Asignar trabajo'}</h2>
+            <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--fg-2)', marginTop: 2 }}>
+              {MES_NOMBRES[month]} {year}
+            </div>
+          </div>
           <button className="btn btn--ghost btn--icon" onClick={onClose}><Icon name="close" size={18} /></button>
         </div>
+
+        {/* Date range banner */}
+        <div style={{ padding: '10px 24px', background: 'var(--accent-soft)', borderBottom: '1px solid var(--border-soft)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Icon name="calendar" size={14} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--accent)', fontWeight: 500 }}>
+            {isRange
+              ? `Del ${formatDay(startDay)} al ${formatDay(endDay)}`
+              : formatDay(startDay)
+            }
+          </span>
+        </div>
+
         <div className="modal__body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {error && (
             <div style={{ padding: '10px 14px', background: 'var(--danger-soft)', border: '1px solid var(--danger-border)', borderRadius: 'var(--radius-sm)', fontSize: 'var(--fs-sm)', color: 'var(--danger)' }}>
               {error}
             </div>
           )}
+
           <div className="field">
             <label className="field__label">Empleado</label>
             <select className="select" value={userId} onChange={(e) => setUserId(e.target.value)} disabled={!!preUserId}>
@@ -330,6 +332,7 @@ const AssignModal: React.FC<AssignModalProps> = ({
               {users.map((u) => <option key={u._id} value={u._id}>{u.name} {u.lname}</option>)}
             </select>
           </div>
+
           <div className="field">
             <label className="field__label">Tipo de trabajo</label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -351,20 +354,39 @@ const AssignModal: React.FC<AssignModalProps> = ({
               )}
             </div>
           </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="field">
               <label className="field__label">Día inicio</label>
-              <input className="input" type="number" min={1} max={daysInMonth} value={startDay}
-                onChange={(e) => { setStartDay(+e.target.value); if (+e.target.value > endDay) setEndDay(+e.target.value) }} />
+              <input
+                className="input"
+                type="number"
+                min={1}
+                max={daysInMonth}
+                value={startDay}
+                onChange={(e) => {
+                  const v = Math.max(1, Math.min(daysInMonth, +e.target.value))
+                  setStartDay(v)
+                  if (v > endDay) setEndDay(v)
+                }}
+              />
+              <div className="field__hint">{formatDay(startDay)}</div>
             </div>
             <div className="field">
               <label className="field__label">Día fin</label>
-              <input className="input" type="number" min={startDay} max={daysInMonth} value={endDay}
-                onChange={(e) => setEndDay(+e.target.value)} />
-              <div className="field__hint">Desde {startDay} hasta {endDay}</div>
+              <input
+                className="input"
+                type="number"
+                min={startDay}
+                max={daysInMonth}
+                value={endDay}
+                onChange={(e) => setEndDay(Math.max(startDay, Math.min(daysInMonth, +e.target.value)))}
+              />
+              <div className="field__hint">{formatDay(endDay)}</div>
             </div>
           </div>
         </div>
+
         <div className="modal__footer">
           {existingEntry?._id && (
             <button className="btn btn--danger" onClick={handleDelete} disabled={loading}>Eliminar</button>
@@ -375,13 +397,24 @@ const AssignModal: React.FC<AssignModalProps> = ({
           </button>
         </div>
       </div>
-    </>
+    </div>
   )
 }
 
 // ── Main page ────────────────────────────────────────────────────────────────
 
-type ViewMode = 'mes' | 'semana' | 'dia'
+interface ModalState {
+  preUserId?: string
+  preDay?: number
+  preDayEnd?: number
+  existingEntry?: ScheduleEntry
+}
+
+interface DragSelection {
+  userId: string
+  startDay: number
+  endDay: number
+}
 
 export const SchedulePage: React.FC = () => {
   const { user: authUser } = useAuth()
@@ -394,12 +427,12 @@ export const SchedulePage: React.FC = () => {
   const [entries, setEntries] = useState<ScheduleEntry[]>([])
   const [workTypes, setWorkTypes] = useState<WorkType[]>([])
   const [loading, setLoading] = useState(true)
-  const [view, setView] = useState<ViewMode>('mes')
-  const [modal, setModal] = useState<{ preUserId?: string; preDay?: number; existingEntry?: ScheduleEntry } | null>(null)
+  const [modal, setModal] = useState<ModalState | null>(null)
   const [showWorkTypesModal, setShowWorkTypesModal] = useState(false)
   const [search, setSearch] = useState('')
+  const [dragSel, setDragSel] = useState<DragSelection | null>(null)
+  const dragRef = useRef<DragSelection | null>(null)
 
-  // Inicializar área seleccionada con el área del usuario autenticado
   useEffect(() => {
     const defaultArea = authUser?.areas?.[0]?._id
     if (defaultArea && !selectedAreaId) {
@@ -407,7 +440,6 @@ export const SchedulePage: React.FC = () => {
     }
   }, [authUser])
 
-  // Cargar lista de áreas disponibles
   useEffect(() => {
     areaService.getAll().then(setAreas)
   }, [])
@@ -415,14 +447,19 @@ export const SchedulePage: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [u, e, wt] = await Promise.all([
+      const [u, wt] = await Promise.all([
         userService.getAll(),
-        scheduleService.getByMonth(year, month, selectedAreaId),
         workTypeService.getAll(),
       ])
       setUsers(u)
-      setEntries(e)
       setWorkTypes(wt)
+
+      if (selectedAreaId) {
+        const e = await scheduleService.getByMonth(year, month, selectedAreaId)
+        setEntries(e)
+      } else {
+        setEntries([])
+      }
     } finally {
       setLoading(false)
     }
@@ -430,10 +467,19 @@ export const SchedulePage: React.FC = () => {
 
   useEffect(() => { load() }, [load])
 
+  // Cancel drag if mouse is released outside the table
+  useEffect(() => {
+    const cancel = () => {
+      dragRef.current = null
+      setDragSel(null)
+    }
+    window.addEventListener('mouseup', cancel)
+    return () => window.removeEventListener('mouseup', cancel)
+  }, [])
+
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const days = Array.from({ length: daysInMonth }, (_, i) => i + 1)
 
-  // Filtrar usuarios por área seleccionada y por búsqueda de texto
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
       const matchesSearch = !search || `${u.name} ${u.lname}`.toLowerCase().includes(search.toLowerCase())
@@ -451,14 +497,57 @@ export const SchedulePage: React.FC = () => {
     [workTypes]
   )
 
-  const getEntry = (userId: string, day: number) =>
-    scheduleMap[`${month}-${year}-${day}-${userId}`] ?? null
+  const getEntry = (uid: string, day: number) =>
+    scheduleMap[`${month}-${year}-${day}-${uid}`] ?? null
 
-  const handleCellClick = (u: User, day: number, isWk: boolean) => {
+  const handleCellMouseDown = (u: User, day: number, isWk: boolean) => {
     if (isWk) return
-    const existing = getEntry(u._id, day) ?? undefined
-    setModal({ preUserId: u._id, preDay: day, existingEntry: existing })
+    const sel = { userId: u._id, startDay: day, endDay: day }
+    dragRef.current = sel
+    setDragSel(sel)
   }
+
+  const handleCellMouseEnter = (u: User, day: number, isWk: boolean, e: React.MouseEvent) => {
+    if (!dragRef.current || e.buttons !== 1 || isWk || u._id !== dragRef.current.userId) return
+    const sel = { ...dragRef.current, endDay: day }
+    dragRef.current = sel
+    setDragSel(sel)
+  }
+
+  const handleCellMouseUp = (u: User, day: number, isWk: boolean) => {
+    if (!dragRef.current) return
+    const { userId, startDay, endDay } = dragRef.current
+    dragRef.current = null
+    setDragSel(null)
+    if (isWk || u._id !== userId) return
+
+    const actualStart = Math.min(startDay, endDay)
+    const actualEnd = Math.max(startDay, endDay)
+
+    if (actualStart === actualEnd) {
+      const existing = getEntry(userId, actualStart) ?? undefined
+      setModal({ preUserId: userId, preDay: actualStart, existingEntry: existing })
+    } else {
+      setModal({ preUserId: userId, preDay: actualStart, preDayEnd: actualEnd })
+    }
+  }
+
+  const handleAssignSaved = useCallback((result: SaveResult) => {
+    if (result.type === 'upsert') {
+      const entry = result.entry
+      setEntries((prev) => {
+        const idx = prev.findIndex((e) => e._id === entry._id)
+        if (idx >= 0) {
+          const next = [...prev]
+          next[idx] = entry
+          return next
+        }
+        return [...prev, entry]
+      })
+    } else {
+      setEntries((prev) => prev.filter((e) => e._id !== result.id))
+    }
+  }, [])
 
   const handleWorkTypesSaved = async () => {
     const wt = await workTypeService.getAll()
@@ -466,14 +555,13 @@ export const SchedulePage: React.FC = () => {
   }
 
   return (
-    <div className="page">
+    <div className="page" onMouseLeave={() => { dragRef.current = null; setDragSel(null) }}>
       <div className="page__header">
         <div>
           <h1 className="page__title">Control de actividades</h1>
           <div className="page__desc">Calendario mensual — {MES_NOMBRES[month]} {year}</div>
         </div>
         <div className="page__actions">
-          {/* Navegación de mes */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', padding: 2 }}>
             <button className="btn btn--ghost btn--icon" onClick={prevMonth}>
               <Icon name="chevron" size={14} style={{ transform: 'rotate(180deg)' }} />
@@ -486,7 +574,6 @@ export const SchedulePage: React.FC = () => {
             </button>
           </div>
 
-          {/* Selector de área */}
           <select
             className="select"
             value={selectedAreaId ?? ''}
@@ -499,15 +586,7 @@ export const SchedulePage: React.FC = () => {
             ))}
           </select>
 
-          <div className="segmented">
-            {(['dia', 'semana', 'mes'] as ViewMode[]).map((v) => (
-              <button key={v} className={`segmented__item${view === v ? ' segmented__item--active' : ''}`} onClick={() => setView(v)}>
-                {v.charAt(0).toUpperCase() + v.slice(1)}
-              </button>
-            ))}
-          </div>
           <Button kind="ghost" icon="settings" onClick={() => setShowWorkTypesModal(true)}>Actividades</Button>
-          <Button kind="primary" icon="plus" onClick={() => setModal({})}>Asignar</Button>
         </div>
       </div>
 
@@ -541,11 +620,15 @@ export const SchedulePage: React.FC = () => {
           </div>
         </div>
 
-        {loading ? (
+        {!selectedAreaId ? (
+          <div className="empty" style={{ padding: '40px 0' }}>
+            Selecciona un área para ver las asignaciones.
+          </div>
+        ) : loading ? (
           <div className="empty">Cargando datos…</div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="tbl" style={{ minWidth: view === 'mes' ? 1200 : 800 }}>
+          <div style={{ overflowX: 'auto', userSelect: 'none' }}>
+            <table className="tbl" style={{ minWidth: 1200 }}>
               <thead>
                 <tr>
                   <th style={{ width: 220, position: 'sticky', left: 0, background: 'var(--surface-2)', zIndex: 1 }}>Empleado</th>
@@ -585,29 +668,47 @@ export const SchedulePage: React.FC = () => {
                       const isWk = wd === 0 || wd === 6
                       const entry = getEntry(u._id, d)
                       const wt = entry ? workTypeMap[entry.workTypeCode] : null
+
+                      const isDragSelected = dragSel !== null &&
+                        u._id === dragSel.userId &&
+                        d >= Math.min(dragSel.startDay, dragSel.endDay) &&
+                        d <= Math.max(dragSel.startDay, dragSel.endDay)
+
                       return (
-                        <td key={d} style={{ padding: 2, textAlign: 'center', background: isWk ? 'oklch(0.97 0.005 250)' : undefined }}>
+                        <td
+                          key={d}
+                          style={{ padding: 2, textAlign: 'center', background: isWk ? 'oklch(0.97 0.005 250)' : undefined }}
+                          onMouseDown={() => handleCellMouseDown(u, d, isWk)}
+                          onMouseEnter={(e) => handleCellMouseEnter(u, d, isWk, e)}
+                          onMouseUp={() => handleCellMouseUp(u, d, isWk)}
+                        >
                           {!isWk && (
                             <div
-                              title={wt ? `${wt.code} — ${wt.label}` : 'Clic para asignar'}
+                              title={wt ? `${wt.code} — ${wt.label}` : 'Clic o arrastra para asignar'}
                               style={{
-                                background: wt ? wt.color : 'transparent',
-                                color: wt ? 'white' : 'var(--fg-faint)',
+                                background: isDragSelected
+                                  ? 'var(--accent)'
+                                  : wt ? wt.color : 'transparent',
+                                color: isDragSelected || wt ? 'white' : 'var(--fg-faint)',
                                 fontFamily: 'Geist Mono',
                                 fontSize: 10,
                                 fontWeight: 700,
                                 padding: '4px 0',
                                 borderRadius: 3,
-                                opacity: wt ? 0.9 : 1,
+                                opacity: isDragSelected ? 0.85 : wt ? 0.9 : 1,
                                 cursor: 'pointer',
                                 minHeight: 22,
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
+                                outline: isDragSelected ? '2px solid var(--accent)' : undefined,
+                                transition: 'background 0.05s',
                               }}
-                              onClick={() => handleCellClick(u, d, isWk)}
                             >
-                              {wt ? wt.code : <span style={{ fontSize: 8, opacity: 0.4 }}>+</span>}
+                              {isDragSelected && !wt
+                                ? <span style={{ fontSize: 8 }}>●</span>
+                                : wt ? wt.code : <span style={{ fontSize: 8, opacity: 0.4 }}>+</span>
+                              }
                             </div>
                           )}
                         </td>
@@ -621,7 +722,6 @@ export const SchedulePage: React.FC = () => {
         )}
       </div>
 
-      {/* Modal de asignación */}
       {modal !== null && (
         <AssignModal
           users={filteredUsers}
@@ -630,14 +730,14 @@ export const SchedulePage: React.FC = () => {
           month={month}
           preUserId={modal.preUserId}
           preDay={modal.preDay}
+          preDayEnd={modal.preDayEnd}
           existingEntry={modal.existingEntry}
           areaId={selectedAreaId}
           onClose={() => setModal(null)}
-          onSaved={load}
+          onSaved={handleAssignSaved}
         />
       )}
 
-      {/* Modal de gestión de tipos de actividad */}
       {showWorkTypesModal && (
         <WorkTypesModal
           workTypes={workTypes}

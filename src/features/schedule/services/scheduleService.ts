@@ -4,12 +4,16 @@ import type { ScheduleEntry } from '../../../types'
 const scheduleService = {
   // month is 0-indexed (same as JS Date.getMonth())
   getByMonth: (year: number, month: number, areaId?: string) => {
-    const url = areaId
-      ? `/assignments/month/${month}/${year}/${areaId}`
-      : `/assignments/month/${month}/${year}`
-    return api.get(url).then((r) => {
+    if (!areaId) return Promise.resolve([] as ScheduleEntry[])
+    return api.get(`/assignments/month/${month}/${year}/${areaId}`).then((r) => {
       const d = r.data
-      return (Array.isArray(d) ? d : (d.data ?? d.assignments ?? [])) as ScheduleEntry[]
+      const list = (Array.isArray(d) ? d : (d.data ?? d.assignments ?? [])) as ScheduleEntry[]
+      return list.map((e) => ({
+        ...e,
+        userId: e.userId && typeof e.userId === 'object' && '_id' in (e.userId as object)
+          ? String((e.userId as { _id: unknown })._id)
+          : String(e.userId ?? ''),
+      }))
     })
   },
 
